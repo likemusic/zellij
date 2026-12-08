@@ -834,6 +834,7 @@ pub struct Grid {
     pub pending_messages_to_pty: Vec<Vec<u8>>,
     pub selection: Selection,
     pub title: Option<String>,
+    pub(crate) claude_frame_launcher: Option<String>,
     pub is_scrolled: bool,
     pub link_handler: Rc<RefCell<LinkHandler>>,
     pub ring_bell: bool,
@@ -1218,6 +1219,7 @@ impl Grid {
             selection: Default::default(),
             title_stack: vec![],
             title: None,
+            claude_frame_launcher: None,
             changed_colors: None,
             is_scrolled: false,
             link_handler,
@@ -4571,6 +4573,22 @@ impl Perform for Grid {
         }
 
         match params[0] {
+            // Local PTY proxy protocol. Never feed this value to the terminal title.
+            b"777" if params.len() == 3 && params[1] == b"claude-frame" => {
+                let label = params[2];
+                self.claude_frame_launcher = if !label.is_empty()
+                    && label.len() <= 48
+                    && label[0].is_ascii_alphanumeric()
+                    && label
+                        .iter()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._ -".contains(b))
+                {
+                    std::str::from_utf8(label).ok().map(str::to_owned)
+                } else {
+                    None
+                };
+                self.mark_for_rerender();
+            },
             // Set window title.
             b"0" | b"2" => {
                 if params.len() >= 2 {

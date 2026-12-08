@@ -556,7 +556,7 @@ impl Pane for TerminalPane {
             }
             format!("SEARCHING: {}{}", self.search_term, modifier_text)
         } else {
-            self.current_title()
+            self.visual_frame_title()
         };
         let pane_title = if frame_params.blank_title {
             String::new()
@@ -1090,6 +1090,7 @@ impl Pane for TerminalPane {
     }
     fn hold(&mut self, exit_status: Option<i32>, is_first_run: bool, run_command: RunCommand) {
         self.invoked_with = Some(Run::Command(run_command.clone()));
+        self.grid.claude_frame_launcher = None;
         self.is_held = Some((exit_status, is_first_run, run_command));
         if let Some(notification_end) = self.notification_end.as_mut() {
             if let Some(exit_status) = exit_status {
@@ -1349,6 +1350,37 @@ impl Pane for TerminalPane {
 }
 
 impl TerminalPane {
+    fn visual_frame_title(&self) -> String {
+        let title = self.current_title();
+        let after_icon = title.strip_prefix("✳ ");
+        let held_wrapper = self.is_held.as_ref().is_some_and(|(_, _, cmd)| {
+            let basename = cmd.command.file_name().and_then(|n| n.to_str());
+            match basename {
+                Some("claude-zellij" | "claude-zellij-pty.py") => true,
+                Some("python3" | "python") => cmd.args.first().is_some_and(|script| {
+                    std::path::Path::new(script)
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        == Some("claude-zellij-pty.py")
+                }),
+                _ => false,
+            }
+        });
+        let label = if self.is_held.is_some() && (held_wrapper || after_icon.is_some()) {
+            "held"
+        } else if let Some(label) = self.grid.claude_frame_launcher.as_deref() {
+            label
+        } else if after_icon.is_some() {
+            "unknown"
+        } else {
+            return title;
+        };
+        match after_icon {
+            Some(rest) => format!("✳ [{}] {}", label, rest),
+            None => format!("[{}] {}", label, title),
+        }
+    }
+
     fn title_with_bell_indicator(&self, title: String) -> String {
         if self.has_bell_notification {
             format!("{} [!]", title)

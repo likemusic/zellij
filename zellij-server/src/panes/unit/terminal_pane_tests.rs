@@ -1035,3 +1035,29 @@ pub fn guest_modal_no_modal_passes_input_through() {
         Some(crate::tab::AdjustedInput::WriteBytesToTerminal(_))
     ));
 }
+
+#[test]
+fn launcher_is_per_pty_and_only_decorates_frame() {
+    let mut a = create_guest_modal_pane();
+    let mut b = create_guest_modal_pane();
+    for pane in [&mut a, &mut b] {
+        pane.handle_pty_bytes("\x1b]2;✳ chat\x07".as_bytes().to_vec());
+    }
+    a.handle_pty_bytes(b"\x1b]777;claude-frame;fcc-claude\x07".to_vec());
+    assert_eq!(a.visual_frame_title(), "✳ [fcc-claude] chat");
+    assert_eq!(a.current_title(), "✳ chat");
+    assert_eq!(a.stack_list_entry_label(), "✳ chat");
+    assert_eq!(b.visual_frame_title(), "✳ [unknown] chat");
+    a.handle_pty_bytes(b"\x1b]777;claude-frame;\x07\x1b]2;shell\x07".to_vec());
+    assert_eq!(a.visual_frame_title(), "shell");
+    b.hold(Some(0), false, Default::default());
+    assert_eq!(b.visual_frame_title(), "✳ [held] chat");
+    let mut held_proxy = create_guest_modal_pane();
+    let command = zellij_utils::input::command::RunCommand {
+        command: "/usr/bin/python3".into(),
+        args: vec!["/local/bin/claude-zellij-pty.py".into()],
+        ..Default::default()
+    };
+    held_proxy.hold(None, true, command);
+    assert!(held_proxy.visual_frame_title().starts_with("[held] "));
+}
